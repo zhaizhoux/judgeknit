@@ -527,66 +527,42 @@ func cohensKappa(a, b []string) float64 {
 	return (po - pe) / (1.0 - pe)
 }
 
+// quadraticWeightedKappa 基于平方差直接计算二次加权 Kappa，不再对分数取整或构造离散矩阵：
+// QWK = 1 - mean((a_i - b_i)^2) / mean_{i,j}((a_i - b_j)^2)，
+// 其中 mean_{i,j}((a_i - b_j)^2) = Var(a) + Var(b) + (mean(a) - mean(b))^2。
+// 该公式在整数刻度上与经典二次加权混淆矩阵严格等价，同时天然支持 0-1 等连续/小数刻度。
 func quadraticWeightedKappa(a, b []float64) float64 {
 	n := len(a)
 	if n == 0 || n != len(b) {
 		return 0
 	}
-	minR, maxR := int(math.Round(a[0])), int(math.Round(a[0]))
-	ai := make([]int, n)
-	bi := make([]int, n)
+	ma, mb := mean(a), mean(b)
+	var obs, varA, varB float64
 	for i := 0; i < n; i++ {
-		ai[i] = int(math.Round(a[i]))
-		bi[i] = int(math.Round(b[i]))
-		if ai[i] < minR {
-			minR = ai[i]
-		}
-		if bi[i] < minR {
-			minR = bi[i]
-		}
-		if ai[i] > maxR {
-			maxR = ai[i]
-		}
-		if bi[i] > maxR {
-			maxR = bi[i]
-		}
+		d := a[i] - b[i]
+		obs += d * d
+		da := a[i] - ma
+		db := b[i] - mb
+		varA += da * da
+		varB += db * db
 	}
-	k := maxR - minR + 1
-	if k <= 1 {
+	if obs == 0 {
 		return 1.0
 	}
-	obs := make([][]float64, k)
-	histA := make([]float64, k)
-	histB := make([]float64, k)
-	for i := 0; i < k; i++ {
-		obs[i] = make([]float64, k)
-	}
-	for i := 0; i < n; i++ {
-		r := ai[i] - minR
-		c := bi[i] - minR
-		obs[r][c]++
-		histA[r]++
-		histB[c]++
-	}
-	denomSq := float64((k - 1) * (k - 1))
-	num := 0.0
-	den := 0.0
 	fn := float64(n)
-	for i := 0; i < k; i++ {
-		for j := 0; j < k; j++ {
-			w := float64((i-j)*(i-j)) / denomSq
-			exp := (histA[i] * histB[j]) / fn
-			num += w * obs[i][j]
-			den += w * exp
-		}
-	}
-	if den == 0 {
-		if num == 0 {
-			return 1.0
-		}
+	meanObs := obs / fn
+	meanExp := varA/fn + varB/fn + (ma-mb)*(ma-mb)
+	if meanExp == 0 {
 		return 0
 	}
-	return 1.0 - (num / den)
+	qwk := 1.0 - (meanObs / meanExp)
+	if qwk > 1.0 {
+		return 1.0
+	}
+	if qwk < -1.0 {
+		return -1.0
+	}
+	return qwk
 }
 
 func fp(v float64) *float64 { return &v }

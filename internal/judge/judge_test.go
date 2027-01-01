@@ -113,4 +113,64 @@ func TestStatisticalPrimitives(t *testing.T) {
 	if q := quadraticWeightedKappa([]float64{1, 2, 3, 4, 5}, []float64{1, 2, 3, 4, 5}); math.Abs(q-1.0) > 1e-6 {
 		t.Errorf("expected QWK=1.0, got %.4f", q)
 	}
+	// 0-1 小数刻度完全反向评分应返回 -1.0，而非被四舍五入折叠为 1.0。
+	a := []float64{0.9, 0.9, 0.9, 0.6, 0.6, 0.6}
+	b := []float64{0.6, 0.6, 0.6, 0.9, 0.9, 0.9}
+	if q := quadraticWeightedKappa(a, b); math.Abs(q-(-1.0)) > 1e-9 {
+		t.Errorf("expected QWK=-1.0 for inverted 0-1 scores, got %.6f", q)
+	}
+	// 整数刻度应与经典二次加权混淆矩阵结果一致，且与等比例缩放无关。
+	intA := []float64{1, 2, 3, 4, 5, 2, 4, 5}
+	intB := []float64{1, 3, 2, 5, 4, 1, 4, 3}
+	scaledA := []float64{0.1, 0.2, 0.3, 0.4, 0.5, 0.2, 0.4, 0.5}
+	scaledB := []float64{0.1, 0.3, 0.2, 0.5, 0.4, 0.1, 0.4, 0.3}
+	qInt := quadraticWeightedKappa(intA, intB)
+	qScaled := quadraticWeightedKappa(scaledA, scaledB)
+	if math.Abs(qInt-5.0/7.0) > 1e-12 {
+		t.Errorf("expected exact matrix-equivalent QWK=5/7, got %.12f", qInt)
+	}
+	if math.Abs(qInt-qScaled) > 1e-9 {
+		t.Errorf("expected scale-invariant QWK, int=%.9f scaled=%.9f", qInt, qScaled)
+	}
+	// 常数分歧（全 0.9 vs 全 0.6）期望与观测误差相等，QWK 应为 0。
+	if q := quadraticWeightedKappa([]float64{0.9, 0.9, 0.9}, []float64{0.6, 0.6, 0.6}); math.Abs(q) > 1e-9 {
+		t.Errorf("expected QWK=0.0 for constant disagreeing scores, got %.6f", q)
+	}
+	// 常数完全一致（全 0.7 vs 全 0.7）QWK 应为 1.0。
+	if q := quadraticWeightedKappa([]float64{0.7, 0.7, 0.7}, []float64{0.7, 0.7, 0.7}); math.Abs(q-1.0) > 1e-9 {
+		t.Errorf("expected QWK=1.0 for constant identical scores, got %.6f", q)
+	}
+}
+
+func TestAnalyzeInvertedFractionalScoresTriggersJK003(t *testing.T) {
+	recs := []Record{
+		{ID: "s0", JudgeScore: fp(0.9), HumanScore: fp(0.6)},
+		{ID: "s1", JudgeScore: fp(0.9), HumanScore: fp(0.6)},
+		{ID: "s2", JudgeScore: fp(0.9), HumanScore: fp(0.6)},
+		{ID: "s3", JudgeScore: fp(0.6), HumanScore: fp(0.9)},
+		{ID: "s4", JudgeScore: fp(0.6), HumanScore: fp(0.9)},
+		{ID: "s5", JudgeScore: fp(0.6), HumanScore: fp(0.9)},
+	}
+	rep := Analyze("inverted_01.jsonl", recs)
+	if math.Abs(rep.Scalar.QWK-(-1.0)) > 1e-6 {
+		t.Errorf("expected QWK=-1.0, got %.4f", rep.Scalar.QWK)
+	}
+	if math.Abs(rep.Scalar.SpearmanRho-(-1.0)) > 1e-6 {
+		t.Errorf("expected Spearman=-1.0, got %.4f", rep.Scalar.SpearmanRho)
+	}
+	if math.Abs(rep.Scalar.MAE-0.30) > 1e-6 {
+		t.Errorf("expected MAE=0.30, got %.4f", rep.Scalar.MAE)
+	}
+	foundJK003 := false
+	for _, f := range rep.Findings {
+		if f.RuleID == "JK003" {
+			foundJK003 = true
+		}
+	}
+	if !foundJK003 {
+		t.Errorf("expected JK003 to fire for inverted 0-1 scores, findings=%+v", rep.Findings)
+	}
+	if rep.HighCount == 0 || rep.Grade == "A" {
+		t.Errorf("expected failing audit grade, got high=%d score=%d grade=%s", rep.HighCount, rep.CalibrationScore, rep.Grade)
+	}
 }
