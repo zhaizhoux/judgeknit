@@ -36,6 +36,10 @@ Shipping an LLM-as-a-Judge without calibration is flying blind: a judge can look
 ## Quick Start
 
 ```bash
+# Homebrew (macOS / Linux — no Go toolchain required)
+brew install zhaizhoux/tap/judgeknit
+
+# Or install via Go (prebuilt macOS/Linux/Windows binaries also in GitHub Releases)
 go install github.com/zhaizhoux/judgeknit/cmd/judgeknit@latest
 
 # 1) Run the 100% offline before/after judge calibration demo
