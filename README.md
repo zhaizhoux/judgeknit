@@ -1,5 +1,13 @@
 # judgeknit
 
+[![CI](https://github.com/zhaizhoux/judgeknit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhaizhoux/judgeknit/actions/workflows/ci.yml)
+
+[中文文档 (README_CN.md)](README_CN.md)
+
+<p align="center">
+  <img src="./assets/demo.svg" alt="judgeknit LLM-as-a-Judge bias and calibration audit demo" width="100%"/>
+</p>
+
 **Zero-dependency LLM-as-a-Judge bias and calibration auditor — measures position flip rate, verbosity bias, self-preference, scale collapse, Cohen's $\kappa$, and Quadratic Weighted Kappa (QWK) in milliseconds.**
 
 Single Go binary. No Python, no SciPy, no pandas. Catches broken LLM graders before your eval dashboard lies to you.
@@ -127,6 +135,21 @@ PASS — judge is well-calibrated with no significant bias detected.
 go test -count=1 -race -cover ./...
 ./scripts/smoke.sh
 ```
+
+---
+
+## Related Zero-Dep AI-Agent DevTools
+
+Install via Homebrew (`brew tap zhaizhoux/tap`) or Go — part of a cohesive zero-dependency CLI suite for AI coding agent teams:
+
+| Tool | Purpose | Live / Install |
+| :--- | :--- | :--- |
+| **[`mcpcast`](https://github.com/zhaizhoux/mcpcast)** | Compile 1 MCP manifest -> **Claude Code, Cursor, VS Code, Windsurf & Codex TOML** + 7 security/drift gates | [Live Playground](https://zhaizhoux.github.io/mcpcast/) · `brew install zhaizhoux/tap/mcpcast` |
+| **[`ruleweld`](https://github.com/zhaizhoux/ruleweld)** | Compile `.agents/rules/*.md` -> `CLAUDE.md`, `.cursor/rules/*.mdc`, `AGENTS.md`, Copilot & Windsurf + SARIF CI gate | [Live Playground](https://zhaizhoux.github.io/ruleweld/) · `brew install zhaizhoux/tap/ruleweld` |
+| **[`mojiguard`](https://github.com/zhaizhoux/mojiguard)** | Block `\uXXXX` escape leaks, single-nibble CJK/Hangul drift, mojibake & Trojan Source BiDi before disk writes | `brew install zhaizhoux/tap/mojiguard` |
+| **[`repoknit`](https://github.com/zhaizhoux/repoknit)** | Token-budgeted, BM25 + `git diff`-ranked codebase packer with 5-language symbol skeletons & secret redaction | `brew install zhaizhoux/tap/repoknit` |
+| **[`toolleash`](https://github.com/zhaizhoux/toolleash)** | Sub-3ms Pre-Tool execution firewall, workspace path jail & SHA-256 tamper-evident audit log | `go install` · PreToolUse Hook |
+| **[`judgeknit`](https://github.com/zhaizhoux/judgeknit)** | LLM-as-a-Judge bias & calibration auditor (position flip, length bias, Cohen's kappa, QWK, SVG dashboard) | `go install` · Zero-CDN SVG |
 
 ## License
 
