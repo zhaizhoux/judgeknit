@@ -1,0 +1,104 @@
+name: "judgeknit — LLM-as-a-Judge Bias & Calibration CI Gate"
+description: "Audit LLM-as-a-Judge evaluation logs for position flip, verbosity bias, Cohen's kappa & QWK drift in CI with Markdown/HTML/JSON reports."
+author: "zhaizhoux"
+branding:
+  icon: "check-circle"
+  color: "yellow"
+
+inputs:
+  mode:
+    description: "Execution mode: 'audit' (default) or 'demo'"
+    required: false
+    default: "audit"
+  file:
+    description: "Path to judgments.jsonl for audit mode"
+    required: false
+    default: "judgments.jsonl"
+  format:
+    description: "Report format: markdown (default), table, json, or html"
+    required: false
+    default: "markdown"
+  fail-on:
+    description: "Minimum severity threshold to fail CI: high (default), medium, low, or none"
+    required: false
+    default: "high"
+  out-file:
+    description: "Optional file path to save the rendered report"
+    required: false
+    default: ""
+  version:
+    description: "judgeknit release tag to download (e.g. v0.2.0)"
+    required: false
+    default: "v0.2.0"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Download, verify SHA-256, and run judgeknit
+      shell: bash
+      env:
+        JK_VERSION: ${{ inputs.version }}
+        JK_MODE: ${{ inputs.mode }}
+        JK_FILE: ${{ inputs.file }}
+        JK_FORMAT: ${{ inputs.format }}
+        JK_FAIL_ON: ${{ inputs.fail-on }}
+        JK_OUT_FILE: ${{ inputs.out-file }}
+      run: |
+        set -euo pipefail
+        OS="linux"
+        case "${RUNNER_OS:-Linux}" in
+          macOS) OS="darwin" ;;
+          Linux) OS="linux" ;;
+          *) echo "::error::Unsupported runner OS for composite action: ${RUNNER_OS}"; exit 1 ;;
+        esac
+        ARCH="amd64"
+        case "${RUNNER_ARCH:-X64}" in
+          ARM64) ARCH="arm64" ;;
+          X64) ARCH="amd64" ;;
+          *) echo "::error::Unsupported runner ARCH: ${RUNNER_ARCH}"; exit 1 ;;
+        esac
+
+        TMPDIR="$(mktemp -d)"
+        trap 'rm -rf "$TMPDIR"' EXIT
+        ASSET="judgeknit_${JK_VERSION}_${OS}_${ARCH}.tar.gz"
+        BASE="https://github.com/zhaizhoux/judgeknit/releases/download/${JK_VERSION}"
+
+        curl -fsSL "${BASE}/${ASSET}" -o "${TMPDIR}/${ASSET}"
+        curl -fsSL "${BASE}/checksums.txt" -o "${TMPDIR}/checksums.txt"
+        (cd "$TMPDIR" && grep " ${ASSET}\$" checksums.txt | sha256sum -c -)
+        tar -xzf "${TMPDIR}/${ASSET}" -C "$TMPDIR" judgeknit
+        chmod +x "${TMPDIR}/judgeknit"
+
+        if [ "$JK_MODE" = "demo" ]; then
+          OUT="$("${TMPDIR}/judgeknit" demo)"
+          printf '%s\n' "$OUT"
+          {
+            echo "### judgeknit Action Smoke Demo: PASS"
+            echo '```text'
+            printf '%s\n' "$OUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+
+        if [ "$JK_MODE" != "audit" ]; then
+          echo "::error::Unsupported judgeknit mode: ${JK_MODE} (expected audit or demo)"
+          exit 2
+        fi
+
+        set +e
+        if [ -n "$JK_OUT_FILE" ]; then
+          SUMMARY="$("${TMPDIR}/judgeknit" audit "$JK_FILE" --format "$JK_FORMAT" --fail-on "$JK_FAIL_ON" --out "$JK_OUT_FILE")"
+          RC=$?
+          printf '%s\n' "$SUMMARY"
+          echo "### judgeknit Calibration Audit: ${SUMMARY}" >> "$GITHUB_STEP_SUMMARY"
+        else
+          OUT="$("${TMPDIR}/judgeknit" audit "$JK_FILE" --format "$JK_FORMAT" --fail-on "$JK_FAIL_ON")"
+          RC=$?
+          printf '%s\n' "$OUT"
+          if [ "$JK_FORMAT" = "markdown" ]; then
+            printf '%s\n' "$OUT" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+        set -e
+        exit "$RC"
