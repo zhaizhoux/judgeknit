@@ -159,3 +159,16 @@ Install via Homebrew (`brew tap zhaizhoux/tap`) or Go — part of a cohesive zer
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## GitHub Action (LLM-as-a-Judge Calibration CI Gate)
+
+Gate pull requests on position-flip rate, verbosity bias, Cohen's kappa, and QWK drift in 3 lines (SHA-256 verified binary):
+
+```yaml
+- uses: zhaizhoux/judgeknit@v0.2.0
+  with:
+    mode: audit
+    file: evals/judgments.jsonl
+    format: markdown
+    fail-on: high
+```
