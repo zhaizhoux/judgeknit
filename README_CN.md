@@ -25,6 +25,10 @@
 ## 快速开始
 
 ```bash
+# Homebrew (macOS / Linux，无需安装 Go 环境)
+brew install zhaizhoux/tap/judgeknit
+
+# 或使用 Go 安装（全平台预编译二进制见 GitHub Releases）
 go install github.com/zhaizhoux/judgeknit/cmd/judgeknit@latest
 
 # 1) 100% 离线体验未校准裁判 vs 校准裁判对比演示
