@@ -1,8 +1,9 @@
 # judgeknit
 
 [![CI](https://github.com/zhaizhoux/judgeknit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhaizhoux/judgeknit/actions/workflows/ci.yml)
+[![Live Playground](https://img.shields.io/badge/在线体验-Live_Playground-fbbf24?style=flat&logo=googlechrome&logoColor=black)](https://zhaizhoux.github.io/judgeknit/)
 
-[English Documentation (README.md)](README.md)
+**[立即打开在线校准仪表盘 Playground（纯浏览器本地运行）&rarr;](https://zhaizhoux.github.io/judgeknit/)** &nbsp;|&nbsp; [English Documentation (README.md)](README.md)
 
 <p align="center">
   <img src="./assets/demo.svg" alt="judgeknit 演示：LLM-as-a-Judge 偏差与校准审计" width="100%"/>
