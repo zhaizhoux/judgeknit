@@ -1,0 +1,15 @@
+{
+  "name": "judgeknit",
+  "owner": {
+    "name": "zhaizhoux",
+    "url": "https://github.com/zhaizhoux"
+  },
+  "description": "Audit LLM-as-a-Judge evaluation logs for position flip, verbosity bias, Cohen's kappa, and QWK drift with zero-dependency offline SVG reports and CI gates.",
+  "plugins": [
+    {
+      "name": "judgeknit",
+      "source": "./",
+      "description": "Audit LLM-as-a-Judge evaluation logs for position flip, verbosity bias, Cohen's kappa, and QWK drift with zero-dependency offline SVG reports and CI gates."
+    }
+  ]
+}

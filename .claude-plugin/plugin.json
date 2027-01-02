@@ -1,0 +1,20 @@
+{
+  "name": "judgeknit",
+  "version": "0.2.1",
+  "description": "Audit LLM-as-a-Judge evaluation logs for position flip, verbosity bias, Cohen's kappa, and QWK drift with zero-dependency offline SVG reports and CI gates.",
+  "author": {
+    "name": "zhaizhoux",
+    "url": "https://github.com/zhaizhoux"
+  },
+  "homepage": "https://zhaizhoux.github.io/judgeknit/",
+  "repository": "https://github.com/zhaizhoux/judgeknit",
+  "license": "MIT",
+  "keywords": [
+    "llm-evals",
+    "llm-as-a-judge",
+    "calibration",
+    "claude-code",
+    "claude-code-plugin",
+    "codex"
+  ]
+}
