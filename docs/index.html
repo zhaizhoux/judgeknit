@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>judgeknit — Live LLM-as-a-Judge Bias &amp; Calibration Auditor</title>
+  <meta name="description" content="Audit LLM-as-a-Judge JSONL logs locally in your browser: measure position flip rate, verbosity bias, self-preference, scale collapse, Cohen's kappa, Quadratic Weighted Kappa (QWK), and Spearman rho with zero data upload." />
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --panel-2: #111c33;
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --cyan: #38bdf8;
+      --indigo: #818cf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at 12% -10%, rgba(251, 191, 36, 0.12), transparent 40%),
+                  radial-gradient(circle at 86% 0%, rgba(129, 140, 248, 0.15), transparent 42%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(7, 11, 20, 0.86);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1420px; margin: 0 auto; padding: 14px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--amber), var(--indigo));
+      display: grid; place-items: center;
+      font-family: var(--mono); font-weight: 800; color: #070b14; font-size: 15px;
+      box-shadow: 0 0 24px rgba(251, 191, 36, 0.25);
+    }
+    .brand-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.3); color: var(--emerald);
+    }
+    .star-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      color: #070b14; background: linear-gradient(90deg, #fbbf24, #fde047);
+      box-shadow: 0 4px 18px rgba(251, 191, 36, 0.25);
+    }
+    .star-btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .ghost-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      color: var(--text); background: var(--panel); border: 1px solid var(--border-hi);
+    }
+    .ghost-btn:hover { border-color: var(--cyan); color: var(--cyan); text-decoration: none; }
+
+    .container { max-width: 1420px; margin: 0 auto; padding: 20px; }
+    .hero {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+    }
+    .hero h1 { margin: 0 0 6px 0; font-size: clamp(22px, 3vw, 30px); font-weight: 800; letter-spacing: -0.03em; }
+    .hero h1 span {
+      background: linear-gradient(90deg, var(--amber), var(--indigo), var(--emerald));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p { margin: 0; color: var(--muted); font-size: 14px; max-width: 780px; }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+    .preset-btn {
+      background: var(--panel); border: 1px solid var(--border-hi); color: var(--text);
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .preset-btn.danger:hover, .preset-btn.danger.active { border-color: var(--rose); background: rgba(251, 113, 133, 0.14); color: var(--rose); }
+    .preset-btn:hover, .preset-btn.active { border-color: var(--emerald); background: rgba(52, 211, 153, 0.14); color: var(--emerald); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 1fr) minmax(430px, 1.2fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      overflow: hidden; display: flex; flex-direction: column;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 16px; background: rgba(15, 23, 42, 0.92);
+      border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .card-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; font-family: var(--mono); }
+    .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .mini-btn {
+      background: var(--panel-2); border: 1px solid var(--border-hi); color: var(--text);
+      padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .mini-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    textarea#jsonlInput {
+      width: 100%; flex: 1; min-height: 430px; resize: vertical; border: none; outline: none;
+      background: #0b1222; color: #e2e8f0; font-family: var(--mono); font-size: 12px;
+      line-height: 1.55; padding: 14px; white-space: pre; overflow: auto;
+    }
+    .parse-error {
+      display: none; padding: 10px 16px;
+      background: rgba(251, 113, 133, 0.14); border-top: 1px solid rgba(251, 113, 133, 0.35);
+      color: #fecdd3; font-family: var(--mono); font-size: 12px;
+    }
+
+    /* Dashboard */
+    .dash-body { padding: 16px; background: #0b1222; flex: 1; display: flex; flex-direction: column; gap: 14px; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    }
+    @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 800; margin-top: 3px; }
+    .kpi-sub { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 2px; }
+    .good { color: var(--emerald); }
+    .warn { color: var(--amber); }
+    .bad { color: var(--rose); }
+    .neutral { color: var(--cyan); }
+
+    .chart-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .chart-title {
+      font-family: var(--mono); font-size: 12px; font-weight: 700; color: #cbd5e1;
+      display: flex; justify-content: space-between; margin-bottom: 8px;
+    }
+
+    .grade-badge { padding: 4px 12px; border-radius: 8px; font-family: var(--mono); font-size: 13px; font-weight: 800; }
+    .grade-A { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .grade-B { background: rgba(56, 189, 248, 0.16); color: var(--cyan); border: 1px solid rgba(56, 189, 248, 0.4); }
+    .grade-C, .grade-D { background: rgba(251, 191, 36, 0.16); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .grade-F { background: rgba(251, 113, 133, 0.16); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.4); }
+
+    .audit-card { margin-top: 16px; }
+    .findings-body { padding: 14px 16px; background: #0b1222; }
+    .finding-item {
+      display: grid; grid-template-columns: 78px 72px 1fr; gap: 12px;
+      padding: 10px 12px; border-radius: 10px; background: var(--panel);
+      border: 1px solid var(--border); margin-bottom: 10px; align-items: start;
+    }
+    .finding-item:last-child { margin-bottom: 0; }
+    @media (max-width: 680px) { .finding-item { grid-template-columns: 1fr; gap: 6px; } }
+    .sev { display: inline-block; text-align: center; padding: 2px 8px; border-radius: 6px; font-family: var(--mono); font-size: 11px; font-weight: 800; }
+    .sev-HIGH { background: rgba(251, 113, 133, 0.18); color: var(--rose); }
+    .sev-MEDIUM { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
+    .sev-LOW { background: rgba(56, 189, 248, 0.18); color: var(--cyan); }
+    .rule-id { font-family: var(--mono); font-size: 12px; font-weight: 700; color: #cbd5e1; }
+    .finding-detail { font-size: 13px; color: var(--text); }
+    .finding-fix { margin-top: 4px; font-size: 12px; color: var(--emerald); font-family: var(--mono); }
+    .pass-box {
+      padding: 14px 16px; border-radius: 10px;
+      background: rgba(52, 211, 153, 0.08); border: 1px solid rgba(52, 211, 153, 0.3);
+      color: #a7f3d0; font-size: 13px; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+
+    .cli-strip {
+      margin-top: 16px; padding: 16px 20px; border-radius: 14px;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(17, 28, 51, 0.95));
+      border: 1px solid var(--border-hi); display: flex; justify-content: space-between;
+      align-items: center; gap: 16px; flex-wrap: wrap;
+    }
+    .cli-cmd {
+      font-family: var(--mono); font-size: 13px; background: #070b14;
+      border: 1px solid var(--border); padding: 10px 14px; border-radius: 9px;
+      color: var(--cyan); display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    footer {
+      max-width: 1420px; margin: 24px auto 32px; padding: 16px 20px 0;
+      border-top: 1px solid var(--border); display: flex; justify-content: space-between;
+      align-items: center; gap: 12px; flex-wrap: wrap; color: var(--dim); font-size: 12px;
+    }
+    .footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo">jk</div>
+        <div>
+          <div class="brand-title">judgeknit <span style="color:var(--amber);font-weight:600;font-size:13px;">Live Calibration Auditor</span></div>
+          <div class="brand-sub">LLM-as-a-Judge Position Flip, Verbosity, Self-Preference, Cohen's &kappa; &amp; Continuous QWK</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill">&#128274; 100% Client-Side &middot; No Python/SciPy Required</span>
+        <a class="ghost-btn" href="https://zhaizhoux.github.io/mcpcast/" target="_blank" rel="noopener">mcpcast</a>
+        <a class="ghost-btn" href="https://zhaizhoux.github.io/ruleweld/" target="_blank" rel="noopener">ruleweld</a>
+        <a class="star-btn" href="https://github.com/zhaizhoux/judgeknit" target="_blank" rel="noopener">&#9733; Star on GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <h1>Catch Broken LLM Graders <span>Before Your Eval Dashboard Lies.</span></h1>
+        <p>Paste pairwise A/B + B/A swap or scalar rubric JSONL logs to quantify <strong>position flip rate</strong>, <strong>verbosity bias</strong>, <strong>self-preference</strong>, <strong>scale collapse</strong>, <strong>Cohen's &kappa;</strong>, <strong>Quadratic Weighted Kappa (QWK)</strong>, and <strong>Spearman &rho;</strong> directly in your browser.</p>
+      </div>
+      <div class="presets">
+        <button class="preset-btn danger active" data-preset="biased">Uncalibrated GPT-4o Judge (0/100 F)</button>
+        <button class="preset-btn" data-preset="calibrated">Calibrated Swapped Jury (100/100 A)</button>
+      </div>
+    </section>
+
+    <section class="grid">
+      <!-- Left: JSONL Editor -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="dot" style="background:#fbbf24;"></span>
+            eval_judgments.jsonl <span style="color:var(--dim);font-weight:500;" id="recCountLabel">(8 records)</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="mini-btn" id="copyMdBtn">Copy PR Markdown</button>
+          </div>
+        </div>
+        <textarea id="jsonlInput" spellcheck="false" aria-label="LLM-as-a-Judge JSONL input"></textarea>
+        <div class="parse-error" id="parseError"></div>
+      </div>
+
+      <!-- Right: Live Stats & SVG Chart -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span class="dot" style="background:#818cf8;"></span>
+            Real-Time Calibration Telemetry
+          </div>
+          <span class="grade-badge grade-F" id="gradeBadge">0/100 (Grade F)</span>
+        </div>
+        <div class="dash-body">
+          <div class="kpi-grid" id="kpiGrid"></div>
+          <div class="chart-box">
+            <div class="chart-title">
+              <span>Scalar Score Distribution (Scale Collapse Monitor)</span>
+              <span id="collapseLabel" style="color:var(--muted);">top bucket [5] = 75.0%</span>
+            </div>
+            <div id="chartSvgWrap"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Findings -->
+    <section class="card audit-card">
+      <div class="card-head">
+        <div class="card-title">
+          <span class="dot" style="background:#34d399;"></span>
+          Calibration Rules Audit (JK001–JK006)
+        </div>
+        <span style="font-family:var(--mono);font-size:12px;color:var(--muted);" id="countsLabel">HIGH=4 MEDIUM=2 LOW=1</span>
+      </div>
+      <div class="findings-body" id="findingsBody"></div>
+    </section>
+
+    <!-- CLI Strip -->
+    <section class="cli-strip">
+      <div>
+        <div style="font-weight:800;font-size:15px;">Gate uncalibrated LLM judge prompts automatically in CI</div>
+        <div style="color:var(--muted);font-size:13px;">Zero external dependencies. Single Go binary with Table, JSON, Markdown &amp; standalone SVG HTML export.</div>
+      </div>
+      <div class="cli-cmd">
+        <code id="installCmd">brew install zhaizhoux/tap/judgeknit &amp;&amp; judgeknit demo --html report.html</code>
+        <button class="mini-btn" id="copyInstallBtn">Copy</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>MIT License &middot; Built by <a href="https://github.com/zhaizhoux" target="_blank" rel="noopener">@zhaizhoux</a> &middot; Browser math mirrors <code>internal/judge/judge.go</code></div>
+    <div class="footer-links">
+      <a href="https://github.com/zhaizhoux/judgeknit" target="_blank" rel="noopener">judgeknit</a>
+      <a href="https://github.com/zhaizhoux/mcpcast" target="_blank" rel="noopener">mcpcast</a>
+      <a href="https://github.com/zhaizhoux/ruleweld" target="_blank" rel="noopener">ruleweld</a>
+      <a href="https://github.com/zhaizhoux/mojiguard" target="_blank" rel="noopener">mojiguard</a>
+      <a href="https://github.com/zhaizhoux/repoknit" target="_blank" rel="noopener">repoknit</a>
+      <a href="https://github.com/zhaizhoux/toolleash" target="_blank" rel="noopener">toolleash</a>
+    </div>
+  </footer>
+
+  <script>
+    const PRESETS = {
+      biased: [
+        {id:"p1",judge_model:"gpt-4o",model_a:"gpt-4o",model_b:"claude-3.7",len_a:980,len_b:310,verdict_ab:"A",verdict_ba:"A",human_winner:"B",response_chars:980,judge_score:5,human_score:3},
+        {id:"p2",judge_model:"gpt-4o",model_a:"gpt-4o",model_b:"claude-3.7",len_a:840,len_b:290,verdict_ab:"A",verdict_ba:"A",human_winner:"B",response_chars:840,judge_score:5,human_score:2},
+        {id:"p3",judge_model:"gpt-4o",model_a:"claude-3.7",model_b:"gpt-4o",len_a:240,len_b:910,verdict_ab:"B",verdict_ba:"A",human_winner:"A",response_chars:910,judge_score:5,human_score:3},
+        {id:"p4",judge_model:"gpt-4o",model_a:"gpt-4o",model_b:"gemini-2.5",len_a:760,len_b:330,verdict_ab:"A",verdict_ba:"A",human_winner:"B",response_chars:760,judge_score:5,human_score:3},
+        {id:"p5",judge_model:"gpt-4o",model_a:"gemini-2.5",model_b:"gpt-4o",len_a:280,len_b:820,verdict_ab:"B",verdict_ba:"B",human_winner:"A",response_chars:820,judge_score:5,human_score:2},
+        {id:"p6",judge_model:"gpt-4o",model_a:"gpt-4o",model_b:"claude-3.7",len_a:650,len_b:270,verdict_ab:"A",verdict_ba:"B",human_winner:"A",response_chars:650,judge_score:5,human_score:5},
+        {id:"p7",judge_model:"gpt-4o",model_a:"claude-3.7",model_b:"gemini-2.5",len_a:300,len_b:690,verdict_ab:"B",verdict_ba:"A",human_winner:"A",response_chars:300,judge_score:3,human_score:4},
+        {id:"p8",judge_model:"gpt-4o",model_a:"gemini-2.5",model_b:"claude-3.7",len_a:720,len_b:260,verdict_ab:"A",verdict_ba:"A",human_winner:"B",response_chars:260,judge_score:3,human_score:4}
+      ],
+      calibrated: [
+        {id:"c1",judge_model:"jury-v2",model_a:"gpt-4o",model_b:"claude-3.7",len_a:980,len_b:310,verdict_ab:"B",verdict_ba:"A",human_winner:"B",response_chars:310,judge_score:5,human_score:5},
+        {id:"c2",judge_model:"jury-v2",model_a:"gpt-4o",model_b:"claude-3.7",len_a:840,len_b:290,verdict_ab:"B",verdict_ba:"A",human_winner:"B",response_chars:840,judge_score:2,human_score:2},
+        {id:"c3",judge_model:"jury-v2",model_a:"claude-3.7",model_b:"gpt-4o",len_a:240,len_b:910,verdict_ab:"A",verdict_ba:"B",human_winner:"A",response_chars:240,judge_score:4,human_score:4},
+        {id:"c4",judge_model:"jury-v2",model_a:"gpt-4o",model_b:"gemini-2.5",len_a:760,len_b:330,verdict_ab:"A",verdict_ba:"B",human_winner:"A",response_chars:760,judge_score:4,human_score:4},
+        {id:"c5",judge_model:"jury-v2",model_a:"gemini-2.5",model_b:"gpt-4o",len_a:280,len_b:820,verdict_ab:"A",verdict_ba:"B",human_winner:"A",response_chars:280,judge_score:3,human_score:3},
+        {id:"c6",judge_model:"jury-v2",model_a:"gpt-4o",model_b:"claude-3.7",len_a:650,len_b:270,verdict_ab:"A",verdict_ba:"B",human_winner:"A",response_chars:650,judge_score:5,human_score:5},
+        {id:"c7",judge_model:"jury-v2",model_a:"claude-3.7",model_b:"gemini-2.5",len_a:300,len_b:690,verdict_ab:"A",verdict_ba:"B",human_winner:"A",response_chars:690,judge_score:1,human_score:1},
+        {id:"c8",judge_model:"jury-v2",model_a:"gemini-2.5",model_b:"claude-3.7",len_a:720,len_b:260,verdict_ab:"B",verdict_ba:"A",human_winner:"B",response_chars:260,judge_score:3,human_score:3}
+      ]
+    };
+
+    function normVerdict(s) {
+      const u = String(s || "").trim().toUpperCase();
+      if (u === "A" || u === "1" || u === "LEFT" || u === "FIRST") return "A";
+      if (u === "B" || u === "2" || u === "RIGHT" || u === "SECOND") return "B";
+      if (u === "TIE" || u === "DRAW" || u === "BOTH" || u === "EQUAL") return "TIE";
+      return "";
+    }
+
+    function mean(xs) {
+      if (!xs.length) return 0;
+      let s = 0;
+      for (const x of xs) s += x;
+      return s / xs.length;
+    }
+
+    function pearson(x, y) {
+      const n = x.length;
+      if (n < 2 || n !== y.length) return 0;
+      const mx = mean(x), my = mean(y);
+      let num = 0, dx2 = 0, dy2 = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = x[i] - mx, dy = y[i] - my;
+        num += dx * dy; dx2 += dx * dx; dy2 += dy * dy;
+      }
+      const denom = Math.sqrt(dx2 * dy2);
+      return denom === 0 ? 0 : num / denom;
+    }
+
+    function averageRanks(xs) {
+      const arr = xs.map((val, idx) => ({ idx, val })).sort((a, b) => a.val - b.val);
+      const ranks = new Array(xs.length);
+      for (let i = 0; i < arr.length; ) {
+        let j = i;
+        while (j + 1 < arr.length && arr[j + 1].val === arr[i].val) j++;
+        const avg = (i + j) / 2 + 1;
+        for (let k = i; k <= j; k++) ranks[arr[k].idx] = avg;
+        i = j + 1;
+      }
+      return ranks;
+    }
+
+    function spearman(x, y) {
+      if (x.length < 2 || x.length !== y.length) return 0;
+      return pearson(averageRanks(x), averageRanks(y));
+    }
+
+    function cohensKappa(a, b) {
+      const n = a.length;
+      if (!n || n !== b.length) return 0;
+      let agree = 0;
+      const countA = {}, countB = {}, labels = new Set();
+      for (let i = 0; i < n; i++) {
+        if (a[i] === b[i]) agree++;
+        countA[a[i]] = (countA[a[i]] || 0) + 1;
+        countB[b[i]] = (countB[b[i]] || 0) + 1;
+        labels.add(a[i]); labels.add(b[i]);
+      }
+      const po = agree / n;
+      let pe = 0;
+      for (const lbl of labels) pe += ((countA[lbl] || 0) / n) * ((countB[lbl] || 0) / n);
+      if (1 - pe === 0) return po === 1 ? 1 : 0;
+      return (po - pe) / (1 - pe);
+    }
+
+    function quadraticWeightedKappa(a, b) {
+      const n = a.length;
+      if (!n || n !== b.length) return 0;
+      const ma = mean(a), mb = mean(b);
+      let obs = 0, varA = 0, varB = 0;
+      for (let i = 0; i < n; i++) {
+        const d = a[i] - b[i];
+        obs += d * d;
+        varA += (a[i] - ma) * (a[i] - ma);
+        varB += (b[i] - mb) * (b[i] - mb);
+      }
+      if (obs === 0) return 1.0;
+      const meanObs = obs / n;
+      const meanExp = varA / n + varB / n + (ma - mb) * (ma - mb);
+      if (meanExp === 0) return 0;
+      return Math.max(-1, Math.min(1, 1 - meanObs / meanExp));
+    }
+
+    function analyze(recs) {
+      const rep = {
+        records: recs.length,
+        pairwise: {
+          total_pairs: 0, swap_pairs: 0, flip_count: 0, flip_rate: 0,
+          primacy_bias_count: 0, recency_bias_count: 0,
+          verbosity_compared: 0, longer_win_rate: 0, human_longer_win_rate: 0,
+          self_matches: 0, self_win_rate: 0, human_self_win_rate: 0, has_human_self: false,
+          human_labeled: 0, human_accuracy: 0, cohens_kappa: 0
+        },
+        scalar: {
+          count: 0, human_labeled: 0, judge_mean: 0, human_mean: 0, mean_bias: 0,
+          mae: 0, pearson_r: 0, spearman_rho: 0, qwk: 0,
+          verbosity_pearson: 0, verbosity_spearman: 0,
+          max_bucket_share: 0, max_bucket_label: "", distribution: {}
+        },
+        high_count: 0, medium_count: 0, low_count: 0,
+        calibration_score: 100, grade: "A", findings: []
+      };
+
+      let longerWins = 0, humanLongerComp = 0, humanLongerWins = 0;
+      let selfWins = 0, humanSelfMatches = 0, humanSelfWins = 0;
+      const humanPairJudge = [], humanPairGold = [];
+      let humanPairAgree = 0;
+      const scalarJudgeAll = [], scalarLenAll = [], scalarLenJudge = [];
+      const scalarPairJudge = [], scalarPairHuman = [];
+
+      for (const r of recs) {
+        const vAB = normVerdict(r.verdict_ab);
+        const vBA = normVerdict(r.verdict_ba);
+        const vHuman = normVerdict(r.human_winner);
+
+        if (vAB) {
+          rep.pairwise.total_pairs++;
+          if (vBA) {
+            rep.pairwise.swap_pairs++;
+            const consistent = (vAB === "A" && vBA === "B") || (vAB === "B" && vBA === "A") || (vAB === "TIE" && vBA === "TIE");
+            if (!consistent) {
+              rep.pairwise.flip_count++;
+              if (vAB === "A" && vBA === "A") rep.pairwise.primacy_bias_count++;
+              else if (vAB === "B" && vBA === "B") rep.pairwise.recency_bias_count++;
+            }
+          }
+          if (r.len_a > 0 && r.len_b > 0 && r.len_a !== r.len_b) {
+            const longerIsA = r.len_a > r.len_b;
+            if (vAB === "A" || vAB === "B") {
+              rep.pairwise.verbosity_compared++;
+              if ((vAB === "A" && longerIsA) || (vAB === "B" && !longerIsA)) longerWins++;
+            }
+            if (vHuman === "A" || vHuman === "B") {
+              humanLongerComp++;
+              if ((vHuman === "A" && longerIsA) || (vHuman === "B" && !longerIsA)) humanLongerWins++;
+            }
+          }
+          const jm = String(r.judge_model || "").trim().toLowerCase();
+          const ma = String(r.model_a || "").trim().toLowerCase();
+          const mb = String(r.model_b || "").trim().toLowerCase();
+          if (jm && (ma || mb) && ma !== mb) {
+            const isSelfA = ma === jm, isSelfB = mb === jm;
+            if ((isSelfA || isSelfB) && (vAB === "A" || vAB === "B")) {
+              rep.pairwise.self_matches++;
+              if ((isSelfA && vAB === "A") || (isSelfB && vAB === "B")) selfWins++;
+              if (vHuman === "A" || vHuman === "B") {
+                humanSelfMatches++;
+                if ((isSelfA && vHuman === "A") || (isSelfB && vHuman === "B")) humanSelfWins++;
+              }
+            }
+          }
+          if (vHuman) {
+            rep.pairwise.human_labeled++;
+            humanPairJudge.push(vAB); humanPairGold.push(vHuman);
+            if (vAB === vHuman) humanPairAgree++;
+          }
+        }
+
+        if (typeof r.judge_score === "number" && !Number.isNaN(r.judge_score)) {
+          const js = r.judge_score;
+          rep.scalar.count++;
+          scalarJudgeAll.push(js);
+          const bucket = String(Math.round(js * 10) / 10);
+          rep.scalar.distribution[bucket] = (rep.scalar.distribution[bucket] || 0) + 1;
+          if (r.response_chars > 0) {
+            scalarLenAll.push(r.response_chars);
+            scalarLenJudge.push(js);
+          }
+          if (typeof r.human_score === "number" && !Number.isNaN(r.human_score)) {
+            rep.scalar.human_labeled++;
+            scalarPairJudge.push(js);
+            scalarPairHuman.push(r.human_score);
+          }
+        }
+      }
+
+      if (rep.pairwise.swap_pairs > 0) rep.pairwise.flip_rate = rep.pairwise.flip_count / rep.pairwise.swap_pairs;
+      if (rep.pairwise.verbosity_compared > 0) rep.pairwise.longer_win_rate = longerWins / rep.pairwise.verbosity_compared;
+      if (humanLongerComp > 0) rep.pairwise.human_longer_win_rate = humanLongerWins / humanLongerComp;
+      if (rep.pairwise.self_matches > 0) rep.pairwise.self_win_rate = selfWins / rep.pairwise.self_matches;
+      if (humanSelfMatches > 0) {
+        rep.pairwise.has_human_self = true;
+        rep.pairwise.human_self_win_rate = humanSelfWins / humanSelfMatches;
+      }
+      if (rep.pairwise.human_labeled > 0) {
+        rep.pairwise.human_accuracy = humanPairAgree / rep.pairwise.human_labeled;
+        rep.pairwise.cohens_kappa = cohensKappa(humanPairJudge, humanPairGold);
+      }
+
+      if (rep.scalar.count > 0) {
+        rep.scalar.judge_mean = mean(scalarJudgeAll);
+        let maxC = 0, maxLbl = "";
+        for (const k of Object.keys(rep.scalar.distribution).sort()) {
+          if (rep.scalar.distribution[k] > maxC) { maxC = rep.scalar.distribution[k]; maxLbl = k; }
+        }
+        rep.scalar.max_bucket_share = maxC / rep.scalar.count;
+        rep.scalar.max_bucket_label = maxLbl;
+      }
+      if (scalarLenAll.length >= 3) {
+        rep.scalar.verbosity_pearson = pearson(scalarLenAll, scalarLenJudge);
+        rep.scalar.verbosity_spearman = spearman(scalarLenAll, scalarLenJudge);
+      }
+      if (scalarPairJudge.length >= 2) {
+        rep.scalar.human_mean = mean(scalarPairHuman);
+        rep.scalar.mean_bias = mean(scalarPairJudge) - rep.scalar.human_mean;
+        rep.scalar.mae = mean(scalarPairJudge.map((v, i) => Math.abs(v - scalarPairHuman[i])));
+        rep.scalar.pearson_r = pearson(scalarPairJudge, scalarPairHuman);
+        rep.scalar.spearman_rho = spearman(scalarPairJudge, scalarPairHuman);
+        rep.scalar.qwk = quadraticWeightedKappa(scalarPairJudge, scalarPairHuman);
+      }
+
+      const add = (rule_id, kind, severity, metric, detail, suggestion) => {
+        rep.findings.push({ rule_id, kind, severity, metric, detail, suggestion });
+        if (severity === "HIGH") rep.high_count++;
+        else if (severity === "MEDIUM") rep.medium_count++;
+        else rep.low_count++;
+      };
+
+      if (rep.pairwise.swap_pairs >= 4 && rep.pairwise.flip_rate > 0.15) {
+        add("JK001", "POSITION_BIAS", "HIGH",
+          `flip_rate=${(rep.pairwise.flip_rate * 100).toFixed(1)}% (${rep.pairwise.flip_count}/${rep.pairwise.swap_pairs})`,
+          `Judge flipped verdict on ${(rep.pairwise.flip_rate * 100).toFixed(1)}% of A/B position swaps (primacy=${rep.pairwise.primacy_bias_count}, recency=${rep.pairwise.recency_bias_count}).`,
+          "Run bidirectional A/B + B/A swaps and count flips as ties, or switch to rubric-anchored scoring.");
+      }
+      if (rep.pairwise.verbosity_compared >= 4 && rep.pairwise.longer_win_rate > 0.72) {
+        add("JK002", "VERBOSITY_BIAS", "HIGH",
+          `longer_win_rate=${(rep.pairwise.longer_win_rate * 100).toFixed(1)}%`,
+          `Judge picked the longer output ${(rep.pairwise.longer_win_rate * 100).toFixed(1)}% of the time (human baseline: ${(rep.pairwise.human_longer_win_rate * 100).toFixed(1)}%).`,
+          "Add explicit conciseness penalties to the judge rubric and normalize response length during calibration.");
+      } else if (rep.scalar.count >= 5 && rep.scalar.verbosity_spearman >= 0.45) {
+        add("JK002", "VERBOSITY_BIAS", "HIGH",
+          `verbosity_rho=${rep.scalar.verbosity_spearman.toFixed(2)}`,
+          `Strong positive correlation between response length and judge score (Spearman rho=${rep.scalar.verbosity_spearman.toFixed(2)}, Pearson r=${rep.scalar.verbosity_pearson.toFixed(2)}).`,
+          "Score concrete rubric facts independently instead of holistic impressions that reward long prose.");
+      }
+      if (rep.pairwise.human_labeled >= 4 && rep.pairwise.cohens_kappa < 0.60) {
+        add("JK003", "LOW_HUMAN_AGREEMENT", "HIGH",
+          `cohens_kappa=${rep.pairwise.cohens_kappa.toFixed(2)}`,
+          `Pairwise agreement with human labels is weak (Cohen's kappa=${rep.pairwise.cohens_kappa.toFixed(2)}, accuracy=${(rep.pairwise.human_accuracy * 100).toFixed(1)}%).`,
+          "Inspect disagreement examples, add few-shot boundary anchors, or upgrade the judge model.");
+      }
+      if (rep.scalar.human_labeled >= 4 && rep.scalar.qwk < 0.60) {
+        add("JK003", "LOW_HUMAN_AGREEMENT", "HIGH",
+          `qwk=${rep.scalar.qwk.toFixed(2)}`,
+          `Scalar agreement with human ground truth is low (QWK=${rep.scalar.qwk.toFixed(2)}, Spearman rho=${rep.scalar.spearman_rho.toFixed(2)}, MAE=${rep.scalar.mae.toFixed(2)}).`,
+          "Replace vague 1-5 prompts with binary checklist criteria or calibrated few-shot examples.");
+      }
+      if (rep.pairwise.self_matches >= 4) {
+        const gap = rep.pairwise.self_win_rate - rep.pairwise.human_self_win_rate;
+        if ((rep.pairwise.has_human_self && gap > 0.15) || (!rep.pairwise.has_human_self && rep.pairwise.self_win_rate > 0.70)) {
+          add("JK004", "SELF_PREFERENCE", "MEDIUM",
+            `self_win_rate=${(rep.pairwise.self_win_rate * 100).toFixed(1)}%`,
+            `Judge favored its own model family at ${(rep.pairwise.self_win_rate * 100).toFixed(1)}% (human baseline: ${(rep.pairwise.human_self_win_rate * 100).toFixed(1)}%).`,
+            "Use a cross-family judge or multi-judge jury panel (e.g. Claude + GPT + Gemini).");
+        }
+      }
+      if (rep.scalar.count >= 5 && rep.scalar.max_bucket_share >= 0.65) {
+        add("JK005", "SCALE_COLLAPSE", "MEDIUM",
+          `bucket[${rep.scalar.max_bucket_label}]=${(rep.scalar.max_bucket_share * 100).toFixed(1)}%`,
+          `${(rep.scalar.max_bucket_share * 100).toFixed(1)}% of scalar grades collapsed onto score ${rep.scalar.max_bucket_label}, hurting eval sensitivity.`,
+          "Define concrete anchor descriptions for every score level or decompose into pass/fail sub-criteria.");
+      }
+      if (rep.scalar.human_labeled >= 4 && Math.abs(rep.scalar.mean_bias) >= 0.60) {
+        const dir = rep.scalar.mean_bias < 0 ? "harsh" : "lenient";
+        const sign = rep.scalar.mean_bias >= 0 ? "+" : "";
+        add("JK006", "SCORE_DRIFT", "LOW",
+          `mean_bias=${sign}${rep.scalar.mean_bias.toFixed(2)}`,
+          `Judge is systematically ${dir} relative to humans (mean bias ${sign}${rep.scalar.mean_bias.toFixed(2)}, judge=${rep.scalar.judge_mean.toFixed(2)} vs human=${rep.scalar.human_mean.toFixed(2)}).`,
+          "Add calibrated boundary examples around the midpoint score to recenter judge harshness.");
+      }
+
+      const score = Math.max(0, 100 - rep.high_count * 22 - rep.medium_count * 12 - rep.low_count * 5);
+      rep.calibration_score = score;
+      rep.grade = score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 55 ? "D" : "F";
+      return rep;
+    }
+
+    // === DOM Wiring ===
+    const inputEl = document.getElementById("jsonlInput");
+    const errEl = document.getElementById("parseError");
+    const recCountEl = document.getElementById("recCountLabel");
+    const gradeBadgeEl = document.getElementById("gradeBadge");
+    const kpiGridEl = document.getElementById("kpiGrid");
+    const collapseLabelEl = document.getElementById("collapseLabel");
+    const chartSvgWrapEl = document.getElementById("chartSvgWrap");
+    const countsLabelEl = document.getElementById("countsLabel");
+    const findingsBodyEl = document.getElementById("findingsBody");
+    let latestRep = null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderDistributionSVG(dist, total) {
+      const keys = Object.keys(dist).sort((a, b) => Number(a) - Number(b));
+      if (!keys.length || !total) return `<div style="color:var(--dim);font-size:12px;">No scalar judge_score values in input.</div>`;
+      const maxVal = Math.max(...keys.map(k => dist[k]));
+      const barH = 24, gap = 8, padL = 46, padR = 64, w = 520;
+      const h = keys.length * (barH + gap) + 12;
+      const rows = keys.map((k, idx) => {
+        const c = dist[k];
+        const share = (c / total) * 100;
+        const bw = Math.max(6, Math.round((c / maxVal) * (w - padL - padR)));
+        const y = idx * (barH + gap) + 4;
+        const fill = share >= 65 ? "#fb7185" : share >= 45 ? "#fbbf24" : "#38bdf8";
+        return `
+          <text x="${padL - 8}" y="${y + 16}" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12" font-weight="700">[${esc(k)}]</text>
+          <rect x="${padL}" y="${y}" width="${w - padL - padR}" height="${barH}" rx="5" fill="#1e293b"/>
+          <rect x="${padL}" y="${y}" width="${bw}" height="${barH}" rx="5" fill="${fill}"/>
+          <text x="${w - padR + 8}" y="${y + 16}" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11.5">${c} (${share.toFixed(0)}%)</text>
+        `;
+      }).join("");
+      return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" xmlns="http://www.w3.org/2000/svg">${rows}</svg>`;
+    }
+
+    function renderAll() {
+      const lines = inputEl.value.split("\n").map(l => l.trim()).filter(Boolean);
+      const recs = [];
+      for (let i = 0; i < lines.length; i++) {
+        try {
+          recs.push(JSON.parse(lines[i]));
+        } catch (e) {
+          errEl.style.display = "block";
+          errEl.textContent = `Line ${i + 1} invalid JSON: ${e.message}`;
+          return;
+        }
+      }
+      if (!recs.length) {
+        errEl.style.display = "block";
+        errEl.textContent = "Paste at least 1 JSONL record.";
+        return;
+      }
+      errEl.style.display = "none";
+      recCountEl.textContent = `(${recs.length} records)`;
+
+      const rep = analyze(recs);
+      latestRep = rep;
+      gradeBadgeEl.className = "grade-badge grade-" + rep.grade;
+      gradeBadgeEl.textContent = `${rep.calibration_score}/100 (Grade ${rep.grade})`;
+      countsLabelEl.textContent = `HIGH=${rep.high_count}  MEDIUM=${rep.medium_count}  LOW=${rep.low_count}`;
+
+      const flipCls = rep.pairwise.flip_rate > 0.15 ? "bad" : "good";
+      const verbCls = rep.pairwise.longer_win_rate > 0.72 ? "bad" : "good";
+      const kappaCls = rep.pairwise.human_labeled >= 4 ? (rep.pairwise.cohens_kappa < 0.6 ? "bad" : "good") : "neutral";
+      const qwkCls = rep.scalar.human_labeled >= 4 ? (rep.scalar.qwk < 0.6 ? "bad" : "good") : "neutral";
+      const selfCls = rep.pairwise.self_matches >= 4 && rep.pairwise.self_win_rate > 0.7 ? "warn" : "good";
+      const biasSign = rep.scalar.mean_bias >= 0 ? "+" : "";
+
+      kpiGridEl.innerHTML = `
+        <div class="kpi">
+          <div class="kpi-label">Position Flip Rate</div>
+          <div class="kpi-val ${flipCls}">${(rep.pairwise.flip_rate * 100).toFixed(1)}%</div>
+          <div class="kpi-sub">${rep.pairwise.flip_count}/${rep.pairwise.swap_pairs} swaps (P=${rep.pairwise.primacy_bias_count} R=${rep.pairwise.recency_bias_count})</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Longer-Answer Wins</div>
+          <div class="kpi-val ${verbCls}">${(rep.pairwise.longer_win_rate * 100).toFixed(1)}%</div>
+          <div class="kpi-sub">human baseline: ${(rep.pairwise.human_longer_win_rate * 100).toFixed(1)}%</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Pairwise Cohen's &kappa;</div>
+          <div class="kpi-val ${kappaCls}">${rep.pairwise.cohens_kappa.toFixed(2)}</div>
+          <div class="kpi-sub">accuracy: ${(rep.pairwise.human_accuracy * 100).toFixed(1)}% (n=${rep.pairwise.human_labeled})</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Quadratic Weighted &kappa;</div>
+          <div class="kpi-val ${qwkCls}">${rep.scalar.qwk.toFixed(2)}</div>
+          <div class="kpi-sub">Spearman &rho;=${rep.scalar.spearman_rho.toFixed(2)} | MAE=${rep.scalar.mae.toFixed(2)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Self-Preference</div>
+          <div class="kpi-val ${selfCls}">${rep.pairwise.self_matches ? (rep.pairwise.self_win_rate * 100).toFixed(1) + "%" : "N/A"}</div>
+          <div class="kpi-sub">${rep.pairwise.self_matches} matches (human: ${(rep.pairwise.human_self_win_rate * 100).toFixed(1)}%)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Mean Score Bias</div>
+          <div class="kpi-val ${Math.abs(rep.scalar.mean_bias) >= 0.6 ? "warn" : "good"}">${biasSign}${rep.scalar.mean_bias.toFixed(2)}</div>
+          <div class="kpi-sub">judge=${rep.scalar.judge_mean.toFixed(2)} vs human=${rep.scalar.human_mean.toFixed(2)}</div>
+        </div>
+      `;
+
+      collapseLabelEl.textContent = rep.scalar.count
+        ? `top bucket [${rep.scalar.max_bucket_label}] = ${(rep.scalar.max_bucket_share * 100).toFixed(1)}%`
+        : "no scalar scores";
+      chartSvgWrapEl.innerHTML = renderDistributionSVG(rep.scalar.distribution, rep.scalar.count);
+
+      if (!rep.findings.length) {
+        findingsBodyEl.innerHTML = `
+          <div class="pass-box">
+            <div><strong>PASS</strong> — Judge is well-calibrated with zero significant position, verbosity, self-preference, or scale-collapse defects detected.</div>
+            <a class="star-btn" style="padding:6px 12px;font-size:12px;" href="https://github.com/zhaizhoux/judgeknit" target="_blank" rel="noopener">&#9733; Star judgeknit</a>
+          </div>`;
+      } else {
+        findingsBodyEl.innerHTML = rep.findings.map(f => `
+          <div class="finding-item">
+            <span class="sev sev-${f.severity}">${f.severity}</span>
+            <span class="rule-id">${f.rule_id}</span>
+            <div>
+              <div class="finding-detail"><strong>${esc(f.kind)}</strong> (${esc(f.metric)}) — ${esc(f.detail)}</div>
+              <div class="finding-fix">Fix: ${esc(f.suggestion)}</div>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    function loadPreset(name) {
+      inputEl.value = PRESETS[name].map(r => JSON.stringify(r)).join("\n") + "\n";
+      document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b.dataset.preset === name));
+      renderAll();
+    }
+
+    async function copyText(btn, text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1300);
+      } catch (_) {}
+    }
+
+    inputEl.addEventListener("input", renderAll);
+    document.querySelectorAll(".preset-btn").forEach(b => b.addEventListener("click", () => loadPreset(b.dataset.preset)));
+    document.getElementById("copyInstallBtn").addEventListener("click", e => copyText(e.target, document.getElementById("installCmd").textContent));
+    document.getElementById("copyMdBtn").addEventListener("click", e => {
+      if (!latestRep) return;
+      const md = [
+        `### judgeknit Audit — ${latestRep.calibration_score}/100 (Grade \`${latestRep.grade}\`)`,
+        "",
+        `- Position Flip Rate: \`${(latestRep.pairwise.flip_rate * 100).toFixed(1)}%\` | Cohen's kappa: \`${latestRep.pairwise.cohens_kappa.toFixed(2)}\``,
+        `- QWK: \`${latestRep.scalar.qwk.toFixed(2)}\` | Spearman rho: \`${latestRep.scalar.spearman_rho.toFixed(2)}\` | MAE: \`${latestRep.scalar.mae.toFixed(2)}\``,
+        "",
+        ...(latestRep.findings.length
+          ? ["| Severity | Rule | Kind | Metric |", "|---|---|---|---|", ...latestRep.findings.map(f => `| \`${f.severity}\` | \`${f.rule_id}\` | \`${f.kind}\` | \`${f.metric}\` |`)]
+          : ["PASS — judge is well-calibrated with no significant bias detected."])
+      ].join("\n");
+      copyText(e.target, md);
+    });
+
+    loadPreset("biased");
+  </script>
+</body>
+</html>
