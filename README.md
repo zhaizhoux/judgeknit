@@ -165,7 +165,7 @@ MIT — see [LICENSE](LICENSE).
 Gate pull requests on position-flip rate, verbosity bias, Cohen's kappa, and QWK drift in 3 lines (SHA-256 verified binary):
 
 ```yaml
-- uses: zhaizhoux/judgeknit@v0.2.0
+- uses: zhaizhoux/judgeknit@v1
   with:
     mode: audit
     file: evals/judgments.jsonl
