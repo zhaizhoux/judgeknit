@@ -172,3 +172,12 @@ Gate pull requests on position-flip rate, verbosity bias, Cohen's kappa, and QWK
     format: markdown
     fail-on: high
 ```
+
+## Claude Code Native Plugin
+
+Install `judgeknit` directly via the Claude Code plugin marketplace (also ships `.codex-plugin/plugin.json` & `skills/judgeknit/SKILL.md` for OpenAI Codex):
+
+```bash
+claude plugin marketplace add zhaizhoux/judgeknit
+claude plugin install judgeknit@judgeknit
+```
