@@ -1,8 +1,9 @@
 # judgeknit
 
 [![CI](https://github.com/zhaizhoux/judgeknit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhaizhoux/judgeknit/actions/workflows/ci.yml)
+[![Live Playground](https://img.shields.io/badge/Live_Playground-Try_in_Browser-fbbf24?style=flat&logo=googlechrome&logoColor=black)](https://zhaizhoux.github.io/judgeknit/)
 
-[中文文档 (README_CN.md)](README_CN.md)
+**[Try the Live Calibration Playground (100% Client-Side) &rarr;](https://zhaizhoux.github.io/judgeknit/)** &nbsp;|&nbsp; [中文文档 (README_CN.md)](README_CN.md)
 
 <p align="center">
   <img src="./assets/demo.svg" alt="judgeknit LLM-as-a-Judge bias and calibration audit demo" width="100%"/>
