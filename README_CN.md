@@ -62,7 +62,7 @@ MIT License — 详见 [LICENSE](LICENSE)。
 3 行 YAML 即可在 CI 中拦截评委模型位置偏置、长度偏置与一致性漂移（自动校验 `v0.2.0` 二进制 SHA-256）：
 
 ```yaml
-- uses: zhaizhoux/judgeknit@v0.2.0
+- uses: zhaizhoux/judgeknit@v1
   with:
     mode: audit
     file: evals/judgments.jsonl
